@@ -7,6 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- jsPDF & AutoTable for A4 multi-column PDF generation -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <style>
     :root {
       --text: #0f172a;
@@ -42,7 +45,6 @@
       animation: medicalPulseBg 14s ease infinite;
     }
 
-    /* Medical cross grid overlay */
     body::before {
       content: "";
       position: fixed;
@@ -92,7 +94,6 @@
       box-shadow: 0 18px 38px -10px rgba(13, 148, 136, 0.24);
     }
 
-    /* Tiny blinking random color developer credit in top-right corner */
     .dev-credit {
       position: absolute;
       top: 9px;
@@ -194,30 +195,48 @@
 
     .header-right {
       margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
     }
 
-    .btn-refresh {
+    .btn-action {
       background: linear-gradient(135deg, #0d9488, #0284c7);
       background-size: 200% auto;
       color: #fff;
       border: none;
-      padding: 11px 20px;
+      padding: 10px 16px;
       border-radius: 12px;
       font-weight: 600;
       cursor: pointer;
-      font-size: 0.9rem;
-      box-shadow: 0 4px 14px rgba(13, 148, 136, 0.28);
+      font-size: 0.86rem;
+      font-family: inherit;
+      box-shadow: 0 4px 14px rgba(13, 148, 136, 0.24);
       transition: all 0.25s ease;
     }
 
-    .btn-refresh:hover {
+    .btn-action:hover {
       background-position: right center;
       transform: translateY(-2px);
-      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.38);
+      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.34);
     }
 
-    .btn-refresh:active {
+    .btn-action:active {
       transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: #ffffff;
+      color: #0f766e;
+      border: 1.5px solid #99f6e4;
+      box-shadow: 0 2px 8px rgba(13, 148, 136, 0.1);
+    }
+
+    .btn-secondary:hover {
+      background: #f0fdfa;
+      border-color: #0d9488;
+      box-shadow: 0 6px 14px rgba(13, 148, 136, 0.16);
     }
 
     .controls {
@@ -354,7 +373,6 @@
       transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
     }
 
-    /* Interactive Row Hover Effects */
     tbody tr.row-in:hover,
     tbody tr.row-in:hover td {
       background-color: #dcfce7;
@@ -461,12 +479,80 @@
       margin-bottom: 16px;
       font-size: 0.9rem;
     }
+
+    #printOnlyView {
+      display: none;
+    }
+
+    /* Compact 2-drug-column print layout to fit ~2 A4 pages */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 7mm 8mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        color: #000000 !important;
+      }
+
+      body::before,
+      .container {
+        display: none !important;
+      }
+
+      #printOnlyView {
+        display: block !important;
+        width: 100%;
+      }
+
+      #printOnlyView .print-date-header {
+        font-size: 8.5pt;
+        font-weight: 700;
+        margin-bottom: 4px;
+        color: #000000;
+      }
+
+      #printOnlyView table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 6.4pt;
+        line-height: 1.15;
+      }
+
+      #printOnlyView th,
+      #printOnlyView td {
+        border: 0.5pt solid #94a3b8;
+        padding: 1.5px 4px;
+        text-align: left;
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+
+      #printOnlyView th {
+        font-weight: 700;
+        background: #f1f5f9 !important;
+      }
+
+      #printOnlyView .col-avail {
+        width: 15%;
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      #printOnlyView .col-gap {
+        width: 2%;
+        border: none !important;
+        background: #ffffff !important;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <span class="dev-credit">dev by DaNuka (D2F Systams)</span>
+      <span class="dev-credit">dev by daNuka (D2F Systams)</span>
       <div class="header-left">
         <div class="title-row">
           <span class="med-badge">+</span>
@@ -485,7 +571,9 @@
         </div>
       </div>
       <div class="header-right">
-        <button class="btn-refresh" onclick="fetchSheetData()">↻ Refresh Now</button>
+        <button class="btn-action" onclick="fetchSheetData()">↻ Refresh Now</button>
+        <button class="btn-action btn-secondary" onclick="printDrugsOnly()">🖨 Print</button>
+        <button class="btn-action btn-secondary" onclick="generateA4Pdf()">📄 PDF A4</button>
       </div>
     </header>
 
@@ -527,6 +615,23 @@
         </tbody>
       </table>
     </div>
+  </div>
+
+  <!-- Clean Print View: Update Date + 2 Drug Columns (Drug Name & Availability) -->
+  <div id="printOnlyView">
+    <div class="print-date-header" id="printUpdateDate"></div>
+    <table>
+      <thead>
+        <tr>
+          <th>Drug Name</th>
+          <th class="col-avail">Availability</th>
+          <th class="col-gap"></th>
+          <th>Drug Name</th>
+          <th class="col-avail">Availability</th>
+        </tr>
+      </thead>
+      <tbody id="printDrugsBody"></tbody>
+    </table>
   </div>
 
   <script>
@@ -580,7 +685,6 @@
         let currentLetter = "A";
         let manualDateVal = "";
 
-        // Read manual date from cell G3 (row index 1, col index 6)
         if (rows.length >= 2) {
           const row3Cells = rows[1].c || [];
           manualDateVal = readCellText(row3Cells[6]);
@@ -598,7 +702,6 @@
 
         manualDateEl.textContent = manualDateVal || "Not available";
 
-        // Failsafe if Row 2 merged into column labels
         if (cols[1] && cols[1].label) {
           const rawLabelB = String(cols[1].label).trim();
           const cleanedName = rawLabelB.replace(/^Drug Name\s*/i, "").trim();
@@ -682,18 +785,22 @@
       renderTable();
     }
 
-    function renderTable() {
+    function getFilteredDrugs() {
       const query = document.getElementById("searchInput").value.toLowerCase().trim();
       const statusFilter = document.getElementById("statusFilter").value;
       const letterFilter = document.getElementById("letterFilter").value;
-      const tbody = document.getElementById("drugsTableBody");
 
-      const filtered = allDrugs.filter(d => {
+      return allDrugs.filter(d => {
         const matchesQuery = d.name.toLowerCase().includes(query);
         const matchesStatus = statusFilter === "ALL" || d.status.toUpperCase() === statusFilter;
         const matchesLetter = letterFilter === "ALL" || d.letter === letterFilter;
         return matchesQuery && matchesStatus && matchesLetter;
       });
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("drugsTableBody");
+      const filtered = getFilteredDrugs();
 
       if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; padding: 32px; color: var(--muted);">No matching drugs found.</td></tr>`;
@@ -711,6 +818,135 @@
           </tr>
         `;
       }).join("");
+    }
+
+    // Print ONLY update date + 2 drug columns (Drug Name & Availability)
+    function printDrugsOnly() {
+      const filtered = getFilteredDrugs();
+      if (filtered.length === 0) {
+        alert("No drugs match the current filter to print.");
+        return;
+      }
+
+      const updateDate = document.getElementById("sheetManualDate").textContent || "N/A";
+      document.getElementById("printUpdateDate").textContent = `Update Date: ${updateDate}`;
+
+      const half = Math.ceil(filtered.length / 2);
+      const rowsHtml = [];
+      for (let r = 0; r < half; r++) {
+        const left = filtered[r];
+        const right = filtered[r + half];
+        rowsHtml.push(`
+          <tr>
+            <td>${left ? escapeHtml(left.name) : ""}</td>
+            <td class="col-avail">${left ? escapeHtml(left.status) : ""}</td>
+            <td class="col-gap"></td>
+            <td>${right ? escapeHtml(right.name) : ""}</td>
+            <td class="col-avail">${right ? escapeHtml(right.status) : ""}</td>
+          </tr>
+        `);
+      }
+
+      document.getElementById("printDrugsBody").innerHTML = rowsHtml.join("");
+      window.print();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Generate compact A4 PDF with update date at top + 2 drug columns (~2 pages)
+    function generateA4Pdf() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert("PDF library is still loading. Please check your internet connection and try again.");
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const filtered = getFilteredDrugs();
+
+      if (filtered.length === 0) {
+        alert("No drugs match the current filter to export.");
+        return;
+      }
+
+      const doc = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4"
+      });
+
+      const updateDate = document.getElementById("sheetManualDate").textContent || "N/A";
+
+      // Top of page: Update Date only
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Update Date: ${updateDate}`, 7, 7.5);
+
+      const half = Math.ceil(filtered.length / 2);
+      const bodyRows = [];
+      for (let r = 0; r < half; r++) {
+        const left = filtered[r];
+        const right = filtered[r + half];
+        bodyRows.push([
+          left ? left.name : "",
+          left ? left.status : "",
+          "",
+          right ? right.name : "",
+          right ? right.status : ""
+        ]);
+      }
+
+      doc.autoTable({
+        startY: 9.5,
+        head: [["Drug Name", "Availability", "", "Drug Name", "Availability"]],
+        body: bodyRows,
+        theme: "grid",
+        margin: { left: 7, right: 7, top: 7, bottom: 7 },
+        styles: {
+          font: "helvetica",
+          fontSize: 6.1,
+          cellPadding: 0.9,
+          lineColor: [148, 163, 184],
+          lineWidth: 0.12,
+          textColor: [15, 23, 42],
+          overflow: "linebreak",
+          minCellHeight: 3.4
+        },
+        headStyles: {
+          fillColor: [241, 245, 249],
+          textColor: [15, 23, 42],
+          lineColor: [148, 163, 184],
+          lineWidth: 0.15,
+          fontSize: 6.4,
+          cellPadding: 1.1,
+          halign: "left"
+        },
+        columnStyles: {
+          0: { cellWidth: 74 },
+          1: { cellWidth: 23, halign: "center", fontStyle: "bold" },
+          2: { cellWidth: 2, fillColor: [255, 255, 255], lineWidth: 0 },
+          3: { cellWidth: 74 },
+          4: { cellWidth: 23, halign: "center", fontStyle: "bold" }
+        },
+        didParseCell: function (data) {
+          if (data.section === "head" && data.column.index === 2) {
+            data.cell.styles.fillColor = [255, 255, 255];
+            data.cell.styles.lineWidth = 0;
+          }
+          if (data.column.index === 1 || data.column.index === 4) {
+            data.cell.styles.halign = "center";
+          }
+        }
+      });
+
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      doc.save(`Drugs_Availability_2Col_A4_${dateStamp}.pdf`);
     }
 
     function scheduleHourlyChecks() {
