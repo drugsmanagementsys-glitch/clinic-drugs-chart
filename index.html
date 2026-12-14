@@ -484,11 +484,11 @@
       display: none;
     }
 
-    /* Compact 2-drug-column print layout to fit ~2 A4 pages */
+    /* Readable 2-drug-column print layout sized to fit cleanly on 2 A4 sheets */
     @media print {
       @page {
         size: A4 portrait;
-        margin: 7mm 8mm;
+        margin: 6mm 7mm;
       }
 
       body {
@@ -508,23 +508,23 @@
       }
 
       #printOnlyView .print-date-header {
-        font-size: 8.5pt;
+        font-size: 10pt;
         font-weight: 700;
-        margin-bottom: 4px;
+        margin-bottom: 5px;
         color: #000000;
       }
 
       #printOnlyView table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 6.4pt;
-        line-height: 1.15;
+        font-size: 8.2pt;
+        line-height: 1.25;
       }
 
       #printOnlyView th,
       #printOnlyView td {
-        border: 0.5pt solid #94a3b8;
-        padding: 1.5px 4px;
+        border: 0.6pt solid #64748b;
+        padding: 2.5px 5px;
         text-align: left;
         background: #ffffff !important;
         color: #000000 !important;
@@ -532,19 +532,26 @@
 
       #printOnlyView th {
         font-weight: 700;
+        font-size: 8.5pt;
         background: #f1f5f9 !important;
       }
 
+      #printOnlyView .col-drug {
+        font-weight: 600;
+      }
+
       #printOnlyView .col-avail {
-        width: 15%;
+        width: 16%;
         text-align: center;
+        font-weight: 700;
         white-space: nowrap;
       }
 
       #printOnlyView .col-gap {
-        width: 2%;
+        width: 1.5%;
         border: none !important;
         background: #ffffff !important;
+        padding: 0 !important;
       }
     }
   </style>
@@ -624,10 +631,10 @@
       <thead>
         <tr>
           <th>Drug Name</th>
-          <th class="col-avail">Availability</th>
+          <th class="col-avail">Status</th>
           <th class="col-gap"></th>
           <th>Drug Name</th>
-          <th class="col-avail">Availability</th>
+          <th class="col-avail">Status</th>
         </tr>
       </thead>
       <tbody id="printDrugsBody"></tbody>
@@ -820,7 +827,16 @@
       }).join("");
     }
 
-    // Print ONLY update date + 2 drug columns (Drug Name & Availability)
+    function formatShortStatus(status) {
+      const s = status.toUpperCase();
+      if (s.includes("IN STOCK")) return "In Stock";
+      if (s.includes("LOW")) return "Low Stock";
+      if (s.includes("OUT")) return "Out of Stock";
+      if (s.includes("NOT AVAILABLE")) return "Not Avail.";
+      return status;
+    }
+
+    // Print ONLY update date + 2 drug columns (Drug Name & Availability) with readable font across 2 A4 sheets
     function printDrugsOnly() {
       const filtered = getFilteredDrugs();
       if (filtered.length === 0) {
@@ -838,11 +854,11 @@
         const right = filtered[r + half];
         rowsHtml.push(`
           <tr>
-            <td>${left ? escapeHtml(left.name) : ""}</td>
-            <td class="col-avail">${left ? escapeHtml(left.status) : ""}</td>
+            <td class="col-drug">${left ? escapeHtml(left.name) : ""}</td>
+            <td class="col-avail">${left ? escapeHtml(formatShortStatus(left.status)) : ""}</td>
             <td class="col-gap"></td>
-            <td>${right ? escapeHtml(right.name) : ""}</td>
-            <td class="col-avail">${right ? escapeHtml(right.status) : ""}</td>
+            <td class="col-drug">${right ? escapeHtml(right.name) : ""}</td>
+            <td class="col-avail">${right ? escapeHtml(formatShortStatus(right.status)) : ""}</td>
           </tr>
         `);
       }
@@ -859,7 +875,7 @@
         .replace(/"/g, "&quot;");
     }
 
-    // Generate compact A4 PDF with update date at top + 2 drug columns (~2 pages)
+    // Generate 2-page A4 PDF with larger readable text + update date at top + 2 drug columns
     function generateA4Pdf() {
       if (!window.jspdf || !window.jspdf.jsPDF) {
         alert("PDF library is still loading. Please check your internet connection and try again.");
@@ -884,9 +900,9 @@
 
       // Top of page: Update Date only
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(9);
+      doc.setFontSize(10.5);
       doc.setTextColor(15, 23, 42);
-      doc.text(`Update Date: ${updateDate}`, 7, 7.5);
+      doc.text(`Update Date: ${updateDate}`, 6, 8);
 
       const half = Math.ceil(filtered.length / 2);
       const bodyRows = [];
@@ -895,47 +911,55 @@
         const right = filtered[r + half];
         bodyRows.push([
           left ? left.name : "",
-          left ? left.status : "",
+          left ? formatShortStatus(left.status) : "",
           "",
           right ? right.name : "",
-          right ? right.status : ""
+          right ? formatShortStatus(right.status) : ""
         ]);
       }
 
+      // Dynamically size rows so all items fit comfortably on 2 A4 pages with maximum readable font size
+      const targetPages = 2;
+      const usableHeight = (297 - 12) * targetPages - 18;
+      const idealRowHeight = Math.min(5.6, Math.max(3.9, usableHeight / Math.max(half, 1)));
+      const dynamicFontSize = idealRowHeight >= 4.8 ? 8.2 : (idealRowHeight >= 4.2 ? 7.6 : 7.1);
+
       doc.autoTable({
-        startY: 9.5,
-        head: [["Drug Name", "Availability", "", "Drug Name", "Availability"]],
+        startY: 10.5,
+        head: [["Drug Name", "Status", "", "Drug Name", "Status"]],
         body: bodyRows,
         theme: "grid",
-        margin: { left: 7, right: 7, top: 7, bottom: 7 },
+        margin: { left: 6, right: 6, top: 6, bottom: 6 },
         styles: {
           font: "helvetica",
-          fontSize: 6.1,
-          cellPadding: 0.9,
-          lineColor: [148, 163, 184],
-          lineWidth: 0.12,
+          fontSize: dynamicFontSize,
+          cellPadding: { top: 0.9, right: 1.5, bottom: 0.9, left: 1.5 },
+          lineColor: [100, 116, 139],
+          lineWidth: 0.15,
           textColor: [15, 23, 42],
           overflow: "linebreak",
-          minCellHeight: 3.4
+          valign: "middle",
+          minCellHeight: idealRowHeight
         },
         headStyles: {
           fillColor: [241, 245, 249],
           textColor: [15, 23, 42],
-          lineColor: [148, 163, 184],
-          lineWidth: 0.15,
-          fontSize: 6.4,
-          cellPadding: 1.1,
+          lineColor: [100, 116, 139],
+          lineWidth: 0.2,
+          fontSize: dynamicFontSize + 0.4,
+          fontStyle: "bold",
+          cellPadding: { top: 1.2, right: 1.5, bottom: 1.2, left: 1.5 },
           halign: "left"
         },
         columnStyles: {
-          0: { cellWidth: 74 },
-          1: { cellWidth: 23, halign: "center", fontStyle: "bold" },
-          2: { cellWidth: 2, fillColor: [255, 255, 255], lineWidth: 0 },
-          3: { cellWidth: 74 },
-          4: { cellWidth: 23, halign: "center", fontStyle: "bold" }
+          0: { cellWidth: 76, fontStyle: "bold" },
+          1: { cellWidth: 21, halign: "center", fontStyle: "bold" },
+          2: { cellWidth: 4, fillColor: [255, 255, 255], lineWidth: 0 },
+          3: { cellWidth: 76, fontStyle: "bold" },
+          4: { cellWidth: 21, halign: "center", fontStyle: "bold" }
         },
         didParseCell: function (data) {
-          if (data.section === "head" && data.column.index === 2) {
+          if (data.column.index === 2) {
             data.cell.styles.fillColor = [255, 255, 255];
             data.cell.styles.lineWidth = 0;
           }
@@ -946,7 +970,7 @@
       });
 
       const dateStamp = new Date().toISOString().slice(0, 10);
-      doc.save(`Drugs_Availability_2Col_A4_${dateStamp}.pdf`);
+      doc.save(`Drugs_Availability_2Pages_A4_${dateStamp}.pdf`);
     }
 
     function scheduleHourlyChecks() {
